@@ -9,6 +9,10 @@ from database.db_manager import connecter_db, initialiser_table
 from core.processor import VillageLogic
 from core.security import VillageSecurity
 
+# --- SÉCURITÉ DÉPLOIEMENT CLOUD : CRÉATION DU DOSSIER BASE DE DONNÉES ---
+if not os.path.exists("database"):
+    os.makedirs("database")
+
 # --- 1. CONFIGURATION ET STYLE ---
 st.set_page_config(page_title="SYSTÈME RDMV PRO", layout="wide")
 initialiser_table()
