@@ -21,7 +21,9 @@ def migrer_base_de_donnees():
     nouvelles_colonnes = [
         ("sexe", "TEXT DEFAULT 'M'"),
         ("nom_pere", "TEXT DEFAULT 'INCONNU'"),
-        ("nom_mere", "TEXT DEFAULT 'INCONNUE'")
+        ("nom_mere", "TEXT DEFAULT 'INCONNUE'"),
+        ("jour_naissance", "INTEGER DEFAULT 1"),
+        ("mois_naissance", "INTEGER DEFAULT 1")
     ]
     for col, type_col in nouvelles_colonnes:
         try:
@@ -249,7 +251,13 @@ else:
             with c1:
                 nom = st.text_input("NOM DE FAMILLE").upper()
                 prenom = st.text_input("PRÉNOM(S)").upper()
-                annee = st.number_input("ANNÉE DE NAISSANCE", 1900, 2026, 2000)
+                
+                # --- AJOUT JOUR, MOIS, ANNÉE ---
+                col_j, col_m, col_a = st.columns(3)
+                jour = col_j.number_input("JOUR", 1, 31, 1)
+                mois = col_m.number_input("MOIS", 1, 12, 1)
+                annee = col_a.number_input("ANNÉE", 1900, 2026, 2000)
+                
                 sexe = st.radio("SEXE", ["M", "F"], horizontal=True)
             with c2:
                 pere = st.text_input("NOM & PRÉNOMS DU PÈRE").upper()
@@ -258,12 +266,13 @@ else:
                 lieu = st.selectbox("LIEU DE RÉSIDENCE ACTUEL", ["AU VILLAGE", "EN VILLE", "À L'ÉTRANGER"])
             
             if st.form_submit_button("VALIDER L'ENREGISTREMENT"):
-                id_u = VillageLogic.generer_id(nom, prenom, annee)
+                # Génération d'ID incluant jour et mois pour éviter les doublons
+                id_u = f"{nom[:3]}{prenom[:2]}{jour}{mois}{annee}"
                 try:
                     conn.execute("""INSERT INTO membres 
-                        (id_unique, nom, prenom, annee_naissance, sexe, nom_pere, nom_mere, telephone, localisation) 
-                        VALUES (?,?,?,?,?,?,?,?,?)""",
-                        (id_u, nom, prenom, annee, sexe, pere, mere, tel, lieu))
+                        (id_unique, nom, prenom, jour_naissance, mois_naissance, annee_naissance, sexe, nom_pere, nom_mere, telephone, localisation) 
+                        VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+                        (id_u, nom, prenom, jour, mois, annee, sexe, pere, mere, tel, lieu))
                     conn.commit()
                     st.success(f"✅ SUCCÈS : {id_u} AJOUTÉ.")
                 except:
@@ -279,7 +288,8 @@ else:
             df_search['nom'] = df_search['nom'].fillna('')
             df_search['prenom'] = df_search['prenom'].fillna('')
             df_search['sexe'] = df_search['sexe'].fillna('M')
-            df_search['label'] = df_search['nom'] + " " + df_search['prenom'] + " (" + df_search['sexe'] + ")"
+            # Modification du label pour afficher la date complète
+            df_search['label'] = df_search['nom'] + " " + df_search['prenom'] + " (" + df_search['jour_naissance'].astype(str) + "/" + df_search['mois_naissance'].astype(str) + "/" + df_search['annee_naissance'].astype(str) + ")"
             
             selection = st.selectbox("RECHERCHER UN MEMBRE", options=["--- SÉLECTIONNER ---"] + list(df_search['label'].values))
             
@@ -289,6 +299,7 @@ else:
                 col_a, col_b = st.columns(2)
                 with col_a:
                     st.info(f"ID : {row['id_unique']}")
+                    st.info(f"NÉ LE : {row['jour_naissance']}/{row['mois_naissance']}/{row['annee_naissance']}")
                     st.info(f"PÈRE : {row['nom_pere']}")
                     st.info(f"MÈRE : {row['nom_mere']}")
                 with col_b:
@@ -306,18 +317,19 @@ else:
     # --- SECTION : MÉMOIRE (Version Déroulante / Expander) ---
     elif choix == "REGISTRE DE LA MÉMOIRE":
         st.subheader("📖 HONNEUR AUX ANCÊTRES")
-        df_m = pd.read_sql_query("SELECT nom, prenom, nom_pere, nom_mere, annee_naissance, date_deces FROM membres WHERE est_vivant = 0", conn)
+        # Sélection incluant les nouvelles colonnes
+        df_m = pd.read_sql_query("SELECT nom, prenom, nom_pere, nom_mere, jour_naissance, mois_naissance, annee_naissance, date_deces FROM membres WHERE est_vivant = 0", conn)
         
         if not df_m.empty:
             st.write(f"Le village honore la mémoire de **{len(df_m)}** ancêtres.")
             # On boucle sur chaque ligne pour créer un expander par personne
             for index, row in df_m.iterrows():
                 # Création d'un volet déroulant pour chaque ancêtre
-                with st.expander(f"🕊️ {row['nom']} {row['prenom']} (Né(e) en {row['annee_naissance']})"):
+                with st.expander(f"🕊️ {row['nom']} {row['prenom']} (Né(e) le {row['jour_naissance']}/{row['mois_naissance']}/{row['annee_naissance']})"):
                     c1, c2 = st.columns(2)
                     with c1:
                         st.write(f"**Date du décès :** {row['date_deces']}")
-                        st.write(f"**Année de naissance :** {row['annee_naissance']}")
+                        st.write(f"**Né(e) le :** {row['jour_naissance']}/{row['mois_naissance']}/{row['annee_naissance']}")
                     with c2:
                         st.write(f"**Fils/Fille de :** {row['nom_pere']}")
                         st.write(f"**Et de :** {row['nom_mere']}")
